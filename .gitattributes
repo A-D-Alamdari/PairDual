@@ -1,0 +1,4 @@
+# Stored result files are hashed byte for byte; do not normalize line endings.
+*.csv -text
+*.jsonl -text
+*.json -text

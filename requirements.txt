@@ -1,0 +1,22 @@
+# Runtime dependencies, pinned to the versions that produced the rows in
+# results/ and every number in verify/ (Python 3.12.3).
+#
+# These are exact pins, not floors.  Two of them are load-bearing rather than
+# incidental:
+#
+#   scipy  -- pairdual/cover.py and pairdual/validate.py call
+#             scipy.optimize.milp, which is the HiGHS branch-and-bound behind
+#             beta_1 (Equation 13) and behind the ILP ground truth.  milp was
+#             added in scipy 1.9.0, so 1.9.0 is the true floor; 1.11.4 is what
+#             produced the stored rows.  A different HiGHS build can return a different
+#             mip_dual_bound on a timeout, which is the `milp_dual` branch of
+#             cover.bnb_bound -- no stored row took it, but it is not a
+#             version-independent code path.
+#   numpy  -- 2.x changes scalar promotion and repr; the code has been run
+#             only against 1.26.4.
+#
+# matplotlib is needed by the figure scripts (31, 46, 54).
+
+numpy==1.26.4
+scipy==1.11.4
+matplotlib==3.6.3

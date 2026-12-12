@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""pairdual -- one entry point for every check, every experiment and every artifact.
+
+    pairdual check                 run every test and every validator
+    pairdual params                the method's parameters, reference value vs code
+    pairdual env                   the pinned environment, and whether it matches
+    pairdual reproduce ...         regenerate a stored row, field by field
+    pairdual determinism ...       prove the dual does not depend on worker count
+    pairdual run <experiment> ...  dispatch to a runner
+    pairdual analyze|figures|tables ...
+
+Why this is a plain script and not an installed console entry point: there is no
+[project] table in pyproject.toml, so `pip install .` cannot put a second copy of
+`pairdual/` on sys.path ahead of the working tree.  Put `bin/` on PATH, or call
+it as `./bin/pairdual`.
+
+Flag vocabulary, uniform across every subcommand that has them:
+
+    --dual-workers N   processes for the DUAL phase (pairs and clusters).
+                       `--workers` is an alias.
+                       The primal phase ignores it and is always serial: both
+                       solvers take a wall-clock budget, so two at once gives
+                       each less machine than it was budgeted and both return a
+                       worse U.  Enforced by _harness.primal_lock, not by a
+                       docstring.
+    --seed N           primal solver seed.  The dual ignores it entirely --
+                       it is deterministic CPU work with no random choices.
+    --seeds N [N ...]  several seeds, for the runners that repeat a config.
+    --dry-run          print the instance matrix and a measured time estimate.
+    --resume           skip config hashes already in --out (the default).
+    --no-resume        recompute everything, appending.
+    --retry-failed     also re-run rows stored with status=error or =timeout.
+    --limit N          stop after N instances.
+    --timeout SEC      per-instance wall-clock timeout.
+    --out PATH         where the rows go.
+
+Method parameters (--node-limit, --sigma, --theta, --dt, --dx,
+--group-node-limit, --n-groups) are accepted by the runners that use them; run
+`pairdual params` for the method's value beside the code's.
+"""
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+# subcommand -> script, one line of help
+EXPERIMENTS = {
+    "precompute":   ("scripts/03_precompute.py",      "distance tables per (map, scenario)"),
+    "gate":         ("gate.py",                       "feasibility gate -> results/gate.csv"),
+    "gate-sigma":   ("scripts/00_gate_sigma.py",      "G2: sigma=2 group family == greedy matching"),
+    "groups":       ("scripts/10_run_groups.py",      "group bound for sigma in {2,3,4}"),
+    "breadth":      ("scripts/20_run_breadth.py",     "the map x agent-count matrix"),
+    "calibration":  ("scripts/21_run_calibration.py", "rho against rho-hat where CBSH2-RTC closes"),
+    "primal-budget": ("scripts/22_run_primal_budget.py", "sweep the primal budget, U only"),
+    "congestion":   ("scripts/23_run_congestion.py",  "E1: measure congestion, then --select"),
+    "main":         ("scripts/24_run_main.py",        "E2: the main campaign (needs E1 first)"),
+    "ablation":     ("scripts/26_run_ablation.py",    "E5/E6: cluster size, widths, node limit"),
+    "budget-e3":    ("scripts/27_run_budget_e3.py",   "E3: rho-hat against the primal budget"),
+    "scen-even":    ("scripts/28_run_scen_even.py",   "E8: one configuration per map on scen-even"),
+    "eecbs":        ("scripts/29_run_eecbs.py",       "E7: the EECBS lower bound"),
+    "fetch":        ("scripts/01_fetch_benchmarks.py", "download and checksum the MovingAI archives"),
+    "allocate":     ("scripts/44_allocate.py",        "Equation (11) interleaving -- a MODE, never a default"),
+}
+
+ARTIFACTS = {
+    "analyze": ("scripts/30_analyze.py",      "tables from one or more result CSVs"),
+    "figures": ("scripts/31_make_figures.py", "the method's figures"),
+    "tables":  ("scripts/33_make_tables.py",  "tables/*.csv"),
+}
+
+TOOLS = {
+    "reproduce":   ("scripts/42_reproduce.py",   "regenerate a stored row and classify every difference"),
+    "determinism": ("scripts/43_determinism.py", "L, lambda and every count across worker counts"),
+    "validators":  ("scripts/41_check_validators.py", "fail if a validator is collected by nothing"),
+}
+
+
+def sh(cmd):
+    return subprocess.call(cmd, cwd=ROOT)
+
+
+def cmd_check(argv):
+    """Every test and every validator."""
+    return sh(["bash", os.path.join(ROOT, "scripts", "40_regression.sh"), *argv])
+
+
+def cmd_params(_argv):
+    from scripts import _params
+    print("Method parameters. Section 6 fixes them and IS in this repository")
+    print("(latex/src/6-Section.tex). Six are in use; four")
+    print("(belonging to beta_3, not part of the method) are inert.")
+    print(f"Source of the `reference` column: {_params.LATEX_SOURCE}\n")
+    print(_params.table())
+    return 0
+
+
+def cmd_env(_argv):
+    import json
+    from scripts._harness import provenance
+    p = provenance()
+    print("commit        ", p["git_commit"], "(dirty)" if p["git_dirty"] else "(clean)")
+    print("host          ", p["host"])
+    print("platform      ", p["platform"])
+    print("cpu_count     ", p["cpu_count"])
+    print("dependencies  ", json.dumps(p["deps"]))
+    print("external      ")
+    for k, v in sorted(p["external_commits"].items()):
+        print(f"    {k:14s} {v}")
+    req = os.path.join(ROOT, "requirements.txt")
+    want = {}
+    if os.path.exists(req):
+        for line in open(req):
+            line = line.split("#")[0].strip()
+            if "==" in line:
+                n, v = line.split("==", 1)
+                want[n.strip()] = v.strip()
+    bad = [(n, v, p["deps"].get(n, "absent"))
+           for n, v in want.items() if p["deps"].get(n) != v]
+    if bad:
+        print("\n  PINS DO NOT MATCH requirements.txt:")
+        for n, v, got in bad:
+            print(f"    {n}: pinned {v}, installed {got}")
+        return 1
+    print("\n  every pin in requirements.txt matches what is installed")
+    return 0
+
+
+def cmd_run(argv):
+    if not argv or argv[0] in ("-h", "--help"):
+        print("pairdual run <experiment> [options]\n")
+        for name, (script, doc) in EXPERIMENTS.items():
+            print(f"  {name:15s} {doc}")
+            print(f"  {'':15s} -> {script}")
+        return 0 if argv else 2
+    name, rest = argv[0], argv[1:]
+    if name not in EXPERIMENTS:
+        print(f"unknown experiment {name!r}; one of: {', '.join(EXPERIMENTS)}")
+        return 2
+    script = EXPERIMENTS[name][0]
+    return sh([sys.executable, os.path.join(ROOT, script), *rest])
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__)
+        print("Experiments (pairdual run <name>):")
+        for name, (_s, doc) in EXPERIMENTS.items():
+            print(f"  {name:15s} {doc}")
+        print("\nArtifacts:")
+        for name, (_s, doc) in ARTIFACTS.items():
+            print(f"  {name:15s} {doc}")
+        print("\nTools:")
+        for name, (_s, doc) in TOOLS.items():
+            print(f"  {name:15s} {doc}")
+        return 0
+
+    cmd, rest = argv[0], argv[1:]
+    if cmd == "check":
+        return cmd_check(rest)
+    if cmd == "params":
+        return cmd_params(rest)
+    if cmd == "env":
+        return cmd_env(rest)
+    if cmd == "run":
+        return cmd_run(rest)
+    if cmd in TOOLS:
+        return sh([sys.executable, os.path.join(ROOT, TOOLS[cmd][0]), *rest])
+    if cmd in ARTIFACTS:
+        return sh([sys.executable, os.path.join(ROOT, ARTIFACTS[cmd][0]), *rest])
+    if cmd in EXPERIMENTS:
+        return cmd_run([cmd, *rest])
+    print(f"unknown command {cmd!r}; try `pairdual --help`")
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

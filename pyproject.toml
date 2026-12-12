@@ -1,0 +1,55 @@
+# Tool configuration only.
+#
+# There is deliberately no [project] table and no build backend: this repository
+# is NOT an installable package.  Every test begins with
+#
+#     sys.path.insert(0, <repo root>)
+#
+# (tests/test_twoagent.py:14, test_bound.py:18, test_groupsolve.py:17,
+# test_mdd.py:26, scripts/00_gate_sigma.py:32, scripts/_harness.py:26), and the
+# entry point is the plain script bin/pairdual.  If a [project] table existed,
+# `pip install .` would put a second copy of `pairdual/` on sys.path ahead of
+# the working tree, and a developer could edit one copy while testing
+# the other.  Keeping the project uninstallable makes that impossible.
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Validators are named v_*, but they take default arguments, which pytest reads
+# as fixture requests -- so `python_functions = v_*` would turn each into a
+# collection error rather than a test.  The wrappers at the foot of
+# tests/test_mdd.py are the supported route, and
+# scripts/41_check_validators.py fails the suite if a validator ever loses one.
+python_files = ["test_*.py"]
+python_functions = ["test_*"]
+addopts = "-ra --strict-markers"
+# The validators print their counts; -s or --capture=no surfaces them live.
+# They are long: V2 alone is about an hour.
+markers = [
+  "slow: validators measured in minutes to an hour (V1, V2, V-MDD, V-FR, V-BD); deselect with -m \"not slow\"",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+exclude = ["external", "data", ".git", "__pycache__"]
+
+[tool.ruff.lint]
+# The baseline pass is deliberately narrow: correctness-shaped rules only.
+# Style is a separate pass -- reformatting the repository is left out of scope here.
+select = [
+  "F",    # pyflakes: undefined names, unused imports, f-string bugs
+  "E9",   # syntax / IO errors
+  "B",    # bugbear: mutable defaults, loop-variable capture, except-pass
+  "PLE",  # pylint errors
+]
+ignore = [
+  "B008",  # function call in default argument -- not used here
+]
+
+[tool.ruff.lint.per-file-ignores]
+# The validators bind locals for readability that they then do not use.
+"tests/*" = ["F841"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"

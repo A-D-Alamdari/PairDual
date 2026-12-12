@@ -1,0 +1,6 @@
+# Development and verification tooling.  None of this is needed to run an
+# experiment; it is needed to run the checks.
+-r requirements.txt
+
+pytest==7.4.4
+ruff==0.16.3
