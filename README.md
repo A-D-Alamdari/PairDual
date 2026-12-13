@@ -135,44 +135,8 @@ Code beyond the reported results (not used for any reported number):
 | `bin/` | `pairdual`, the single entry point (`pairdual --help`) |
 | `tests/` | unit tests and comparisons against independent oracles |
 | `verify/` | independent oracles, and checks of stored results and of the reported numbers |
-| `results/` | experimental results (CSV), run manifests and per-row provenance; not in the repository, written by the experiment scripts |
-| `tables/` | aggregated tables (CSV) written by `scripts/33_make_tables.py`; not in the repository |
-| `figures/` | figure output of `scripts/31_make_figures.py`; not in the repository |
 | `data/` | `benchmark_manifest.json` (checksums of the MovingAI files, which are fetched); the rest (reference data, the corridor instances, caches) is not in the repository |
 | `gate.py`, `reproduce.sh` | feasibility gate, single-row reproduction |
-
-## Result files
-
-The files below are written by the experiment scripts into `results/`, which is not part of the repository.
-
-Each campaign's result file has a `<name>.manifest.json` (commit, dependency
-versions, host, arguments, solver revisions) and, where the runner writes one, a
-`<name>.provenance.csv` (per-row code fingerprint, joined on `config_hash`); the
-component files `*.dual.csv` / `*.primal.csv`, pilots and small probes do not all have one. The manifests record `git_dirty: true`: the runs were made from a working tree with uncommitted changes. Error-message and descriptive text fields in some stored results were edited for public release; no measured value was altered. Stored manifests and provenance files still contain the absolute paths of the machine the runs were made on.
-Common columns: `map`, `k` (number of agents), `scenario` (MovingAI scenario index), `seconds_*` (wall-clock seconds). Component files (`*.dual.csv`, `*.primal.csv`) and the single-purpose runners add `config_hash` (identity of the row), `status` and `error` (`ok` or why not); the assembled files (`main.csv`, `cp1_large.csv`, `scen_even.csv`) use `status_dual` / `status_primal` instead.
-
-| file(s) | one row is | key columns | feeds |
-|---|---|---|---|
-| `main.csv`, `main.dual.csv`, `main.primal.csv` | one of the 300 primary instances (assembled / dual side / one primal seed) | `SIC`, `L`, `U`, `gamma`=`(U-L)/L`, `gap_over_L`, `rho_hat`, `sum_delta_pairs`, `n_positive_delta`, `n_hit_node_limit`, `cover_method`, `seconds_dual`, `U_by_seed` (`main.dual.csv` adds `lam`, `binding`, `group_bound`) | tables and figures of the main campaign |
-| `cp1_large.csv` (+ `.dual`, `.primal`), `cp1_*` | larger-map campaign (125 instances) | same columns as `main.csv` | larger-map results |
-| `calibration*.csv` | instance with an exactly solved optimum | `C_star`, `C_lb`, `opt_solved`, `rho` (true recovery), `rho_hat`, `understatement` | calibration against exact optima |
-| `eecbs*.csv` | EECBS run at one weight | `eecbs_lb`, `eecbs_cost`, `suboptimality`, `eecbs_status` | baseline comparison |
-| `bcp2_*.csv` | BCP2 relaxation | `bcp2_dual`, `bcp2_primal`, `bcp2_status` | baseline comparison |
-| `bcp_probe.csv` | bcp-mapf probe on large instances | `bcp_dual`, `bcp_primal`, `scip_status`, `wall` | baseline comparison |
-| `pairdual_anytime_e2*.csv` | PairDual lower bound at a time checkpoint | `checkpoint`, `L`, `lam`, `*_seconds`, `stage` | anytime comparison |
-| `ablation*.csv`, `budget_*.csv`, `primal_budget.csv` | parameter / budget sweep on one configuration | filter widths, node limits, primal budget | ablation and budget sweeps |
-| `corridor_verify.csv`, `corridor_bounds.csv`, `corridor_*.csv` | one corridor size `n` | `sic`, `c_star`, `delay`, `cover`, `recovered_share`, `bounds_hold` | corridor results |
-| `overlap_null.csv`, `graph_predictors*.csv` | rewired / analyzed delay graph | `observed_eta`, `null_eta`, `edges_per_agent`, `matching_over_total` | structural-predictor and overlap analyses |
-| `parallel_dual.csv` | worker-count timing | `workers`, `seconds` | parallel-timing results |
-| `cpp_pair_validation.csv` | C++ against Python pair search | `n_pairs`, `n_agree`, `n_disagree`, `python_seconds`, `cpp_seconds`, `speedup` | validation of the C++ port |
-| `tracker.csv` | public MAPF-tracker record | `lb_published`, `sol_published`, `sic_bfs`, `lb_equals_sic` | public-record audit |
-| `congestion.csv`, `gate*.csv`, `groups*.csv`, `breadth*.csv`, `scen_even*.csv`, `hyper_probe*.csv`, `cp2_*.csv`, `merged*`, `beta2_removal.csv`, `precompute*.csv`, `bigmap_speed.log` | instance-selection, feasibility, group-bound, breadth, second-scenario-set and hypergraph probes | see each file's header | supporting runs; read by `scripts/30_analyze.py`, `scripts/33_make_tables.py` and `verify/` |
-| `cp1_pairing*`, `cp1_replication*`, `cp1_small3.csv`, `cp1_bins_*.csv`, `cp1_compare.csv`, `cp1_pilot_*`, `cp2*_stage1.csv`, `cp2_probe.csv`, `hyper_probe_{cap,ceil,nl,v3}*`, `gate_den520d_primal600.*`, `bcp2_t300_retry.*`, `breadth.lowdensity.backup.*`, `cpp_pair_validation_contended.csv` | pilot, replication and probe runs of the larger-map and hypergraph studies, kept as stored; same columns as the corresponding main files | see each file's header | not read by the table, figure or check scripts |
-| `pairdual_setup_seconds.csv` | time to build the distance table per instance (`scripts/52_time_setup.py`) | `setup_seconds` | checked by `verify/check_numbers.py` |
-| `e1.log`, `regression.log`, `v1g.log`, `v2.log`, `fetch.manifest.manifest.json` | console output / manifest of the congestion run, the validator suite and the benchmark download | | not read by the table, figure or check scripts |
-| `*_run.log`, `*_tables.txt`, `gate_G*.log`, `regression_*.log`, `phase1_validators.log`, `spotcheck.log`, `v2_regression.log`, `e2_logs/` | console output of the runs and of the validator suite that produced the files above (`e2_logs/` also holds the campaign driver `run_e2.sh`) | none (console text) | not read by the table, figure or check scripts |
-| `archive_e2_serial_solvers/` | main campaign run with the two primal solvers executed one after the other (stored unedited) | as `main.*` | not used by the analysis scripts |
-| `figures/` | figures written by `31_make_figures.py` (includes figures for parameters that are not part of the method) | | not used by the analysis scripts |
 
 
 ## Third-party components
